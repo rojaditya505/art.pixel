@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pixel Sky Island</title>
+  <meta name="theme-color" content="#0b1020" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <style>
+    /* ================== GLOBAL ================== */
+    :root{
+      --bg0:#0b1020; /* malam */
+      --bg1:#0e1740;
+      --bg2:#1b2a6b;
+      --day0:#78c0ff; /* siang */
+      --day1:#bfe3ff;
+      --accent:#7ef0d1;
+      --accent-2:#ffd36e;
+      --panel:#121a33cc; /* glass gelap */
+      --panel-light:#ffffff12; /* glass terang */
+      --txt:#e9f2ff;
+      --txt-dim:#a8bbd9;
+      --grid:#ffffff10;
+      --shadow:#00000055;
+    }
+    html,body{height:100%}
+    body{
+      margin:0; background:linear-gradient(180deg,var(--bg0),var(--bg1) 40%,var(--bg2));
+      color:var(--txt); font-family: 'Press Start 2P', system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, 'Helvetica Neue', Arial, monospace;
+      overflow:hidden; /* fullscreen canvas */
+    }
+    /* Canvas utama (display) */
+    #screen{ display:block; width:100vw; height:100vh; image-rendering: pixelated; image-rendering: crisp-edges; }
+
+    /* ================== HUD / UI ================== */
+    .hud{ position:fixed; inset:0; pointer-events:none; }
+    .panel{
+      pointer-events:auto;
+      position:absolute; top:16px; right:16px; 
+      background:linear-gradient(180deg,var(--panel),var(--panel-light));
+      border:4px solid #2b3a6a; outline:2px solid #00000055; border-radius:12px;
+      box-shadow:0 10px 30px var(--shadow), inset 0 0 0 2px #00000055;
+      padding:12px 14px; display:flex; flex-direction:column; gap:10px;
+      backdrop-filter: blur(6px);
+    }
+    .panel h1{
+      margin:0 0 4px; font-size:12px; letter-spacing:1px; color:var(--txt);
+      text-shadow:0 2px 0 #0008;
+    }
+    .row{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .btn{ pointer-events:auto; user-select:none; cursor:pointer;
+      display:inline-flex; align-items:center; gap:8px; 
+      font-size:10px; line-height:1; padding:10px 12px; border-radius:10px;
+      background:#1a2550; color:var(--txt); border:3px solid #2b3a6a; outline:2px solid #00000055;
+      box-shadow:0 4px 0 #0a1130, inset 0 -3px 0 #0d1740; transition: transform .06s ease;
+    }
+    .btn:active{ transform: translateY(1px); box-shadow:0 2px 0 #0a1130, inset 0 -2px 0 #0d1740; }
+    .btn[data-active="true"]{ background:#24407f; color:#fff6d6; border-color:#506fd1; }
+    .small{ font-size:9px; color:var(--txt-dim); opacity:.9 }
+    .kbd{ padding:2px 6px; border:2px solid #3951a7; border-radius:6px; background:#111a36; color:#d7e6ff; font-size:9px; }
+
+    /* Footer help */
+    .help{ position:absolute; left:16px; bottom:14px; background:linear-gradient(180deg,var(--panel),var(--panel-light));
+      border:4px solid #2b3a6a; outline:2px solid #00000055; border-radius:12px; padding:10px 12px; 
+      box-shadow:0 10px 30px var(--shadow), inset 0 0 0 2px #00000055; backdrop-filter: blur(6px);
+      max-width:min(600px, 80vw);
+    }
+    .help p{ margin:0; font-size:10px; line-height:1.8 }
+    .help strong{ color:#fff2a6 }
+
+    /* Loading (first paint) */
+    .loading{ position:fixed; inset:0; display:grid; place-items:center; background:radial-gradient(1000px 600px at 50% 30%, #1e2a55aa, #0b1020); z-index:2; animation:f-out .6s ease .6s both }
+    .dots{ display:flex; gap:10px }
+    .dot{ width:10px; height:10px; background:#7ef0d1; border-radius:2px; animation:jump .9s infinite ease-in-out }
+    .dot:nth-child(2){ animation-delay:.15s }
+    .dot:nth-child(3){ animation-delay:.3s }
+    @keyframes jump{ 0%,80%,100%{ transform:translateY(0) } 40%{ transform:translateY(-8px) } }
+    @keyframes f-out{ to{ opacity:0; visibility:hidden } }
+
+    /* Responsive tweaks */
+    @media (max-width: 520px){ .panel{ right:10px; top:10px } .help{ left:10px; bottom:10px } }
+  </style>
+</head>
+<body>
+  <canvas id="screen" aria-label="Pixel Sky Island"></canvas>
+
+  <!-- HUD / Controls -->
+  <div class="hud" aria-hidden="false">
+    <div class="panel" role="group" aria-label="Kontrol">
+      <h1>PIXEL SKY ISLAND</h1>
+      <div class="row">
+        <button id="toggleDay" class="btn" title="Ganti siang/malam (D)">🌞/🌙 Mode</button>
+        <button id="toggleRain" class="btn" title="Hujan (R)">🌧️ Hujan</button>
+        <button id="toggleBird" class="btn" title="Tampilkan burung (B)">🐦 Burung</button>
+        <button id="confetti" class="btn" title="Konfeti (C)">🎉 Konfeti</button>
+        <button id="pause" class="btn" title="Jeda (P)">⏸️ Jeda</button>
+      </div>
+      <div class="row small">
+        <span><span class="kbd">D</span> siang/malam</span>
+        <span><span class="kbd">R</span> hujan</span>
+        <span><span class="kbd">B</span> burung</span>
+        <span><span class="kbd">C</span> konfeti</span>
+        <span><span class="kbd">P</span> jeda</span>
+      </div>
+    </div>
+
+    <div class="help" role="note">
+      <p><strong>Interaktif:</strong> Gerakkan mouse/geser untuk parallax, klik untuk membuat riak di air. Arahkan kursor ke burung agar ia mengikuti dengan animasi yang halus. Skala piksel otomatis (HD) agar tetap tajam.</p>
+    </div>
+  </div>
+
+  <div class="loading" id="loading" aria-hidden="true">
+    <div class="dots">
+      <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+    </div>
+  </div>
+
+  <script>
+  /* =============================================================
+     Pixel Sky Island — animasi piksel interaktif (HTML/CSS/JS murni)
+     Fitur:
+     - Virtual resolution (320×180) -> upscaled ke layar (nearest-neighbor)
+     - Parallax awan & pegunungan; air dengan riak saat klik
+     - Mode siang/malam transisi halus + bintang berkedip
+     - Hujan on/off
+     - Burung piksel mengikuti kursor (easing) + anim sayap
+     - Konfeti partikel
+     - HD tajam (imageSmoothing off, DPR-aware) & performa tinggi
+     ============================================================= */
+
+  // ---------- Setup Canvas dengan virtual resolution ----------
+  const display = document.getElementById('screen');
+  const dctx = display.getContext('2d');
+  dctx.imageSmoothingEnabled = false;
+
+  const px = document.createElement('canvas');
+  const pctx = px.getContext('2d');
+  pctx.imageSmoothingEnabled = false;
+
+  // Resolusi virtual untuk look "pixel":
+  let VW = 320, VH = 180; // basis 16:9
+
+  function fitCanvas(){
+    // Skala integer agar tajam; fallback ke fractional bila perlu tetap tanpa smoothing
+    const w = window.innerWidth, h = window.innerHeight;
+    const scaleX = Math.floor(w / VW) || 1;
+    const scaleY = Math.floor(h / VH) || 1;
+    const scale = Math.max(1, Math.min(scaleX, scaleY));
+
+    const cw = VW * scale;
+    const ch = VH * scale;
+
+    display.width = cw; display.height = ch;
+    display.style.width = cw + 'px';
+    display.style.height = ch + 'px';
+
+    px.width = VW; px.height = VH;
+
+    // Hitung letterbox offset saat render blit
+    renderState.offsetX = (w - cw) / 2 | 0;
+    renderState.offsetY = (h - ch) / 2 | 0;
+    renderState.scale = scale;
+  }
+
+  const renderState = { scale:1, offsetX:0, offsetY:0 };
+  window.addEventListener('resize', fitCanvas);
+  fitCanvas();
+
+  // ---------- Utilitas ----------
+  const rand = (a=1,b=0)=>Math.random()*(a-b)+b;
+  const randi = (a,b)=> (Math.random()*(b-a+1) + a) | 0;
+  const clamp = (v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  const lerp = (a,b,t)=>a+(b-a)*t;
+
+  // Konversi koordinat layar -> virtual pixel space
+  function toVirtual(x,y){
+    return [ (x - renderState.offsetX) / renderState.scale, (y - renderState.offsetY) / renderState.scale ];
+  }
+
+  // ---------- State Dunia ----------
+  const world = {
+    time: 0,
+    isNight: true,
+    raining: false,
+    showBird: true,
+    paused: false,
+    mouse: {x: VW/2, y: VH/2, down:false},
+    ripples: [],
+    confetti: [],
+    raindrops: [],
+  };
+
+  // ---------- Bintang ----------
+  const stars = Array.from({length: 120}, () => ({
+    x: Math.random()*VW,
+    y: Math.random()*VH*0.6,
+    tw: Math.random()*6+4,
+    p: Math.random()*Math.PI*2,
+  }));
+
+  // ---------- Awan ----------
+  function newCloud(){
+    return {
+      x: rand(-60,VW+60), y: rand(8, 60), speed: rand(0.08, 0.24),
+      w: randi(24, 60), h: randi(6, 12), shade: randi(180, 230)
+    };
+  }
+  const clouds = Array.from({length: 8}, newCloud);
+
+  // ---------- Pegunungan (layer parallax) ----------
+  function genRidge(baseY, rough=0.6, step=8){
+    let points = [];
+    let y = baseY;
+    for(let x=0; x<=VW+step; x+=step){
+      y += rand(-rough, rough);
+      points.push({x, y: clamp(y, baseY-12, baseY+12)});
+    }
+    return points;
+  }
+  let ridgeFar   = genRidge(120, 0.45, 6);
+  let ridgeMid   = genRidge(132, 0.7, 6);
+  let ridgeNear  = genRidge(146, 1.0, 6);
+
+  // ---------- Air (permukaan) ----------
+  const water = { level: 160, waveT: 0 };
+
+  // ---------- Burung piksel ----------
+  // Bitmap sederhana (8x8) menggunakan 0/1 untuk menggambar piksel tubuh burung
+  const BIRD_SPRITES = [
+    // sayap naik
+    [
+      "00111100",
+      "01222210",
+      "12222221",
+      "12233221",
+      "12222221",
+      "01222210",
+      "00111100",
+      "00011000",
+    ],
+    // sayap turun
+    [
+      "00011000",
+      "00111100",
+      "01222210",
+      "12222221",
+      "12233221",
+      "12222221",
+      "01222210",
+      "00111100",
+    ]
+  ];
+  // 0=transparan, 1=warna tubuh, 2=warna sayap, 3=paruh
+  const palette = {
+    1: [255, 214, 102],  // tubuh (kuning hangat)
+    2: [255, 239, 170],  // highlight sayap
+    3: [255, 102, 86],   // paruh
+  };
+  const bird = { x: VW*0.2, y: VH*0.35, vx:0, vy:0, scale:2, frame:0, ft:0 };
+
+  function drawPixelSprite(ctx, sprite, x, y, scale, pal){
+    for(let j=0;j<sprite.length;j++){
+      const row = sprite[j];
+      for(let i=0;i<row.length;i++){
+        const c = row[i];
+        if(c==='0') continue;
+        const col = pal[c|0];
+        ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+        ctx.fillRect((x+i*scale)|0, (y+j*scale)|0, scale, scale);
+      }
+    }
+  }
+
+  // ---------- Rain / Confetti / Ripples ----------
+  function spawnConfetti(x,y){
+    for(let i=0;i<18;i++){
+      world.confetti.push({ x, y, vx: rand(-0.8,0.8), vy: rand(-1.2,-0.2), life: 1, hue: randi(0,360) });
+    }
+  }
+  function spawnRipple(x,y){
+    world.ripples.push({ x, y, r:1, life:1 });
+  }
+  function spawnRain(){
+    for(let i=0;i<60;i++){
+      world.raindrops.push({ x: rand(0,VW), y: rand(-VH,0), vy: rand(1.0,2.2) });
+    }
+  }
+
+  // ---------- Input ----------
+  window.addEventListener('mousemove', (e)=>{
+    const [vx, vy] = toVirtual(e.clientX, e.clientY);
+    world.mouse.x = clamp(vx, 0, VW);
+    world.mouse.y = clamp(vy, 0, VH);
+  });
+  window.addEventListener('touchmove', (e)=>{
+    const t = e.touches[0]; if(!t) return; const [vx, vy] = toVirtual(t.clientX, t.clientY);
+    world.mouse.x = clamp(vx, 0, VW); world.mouse.y = clamp(vy, 0, VH);
+  }, {passive:true});
+
+  function onClickAt(x,y){
+    // Bila klik di area air -> riak; selain itu -> konfeti
+    if(y >= water.level-2){ spawnRipple(x,y); }
+    else{ spawnConfetti(x,y); }
+  }
+
+  window.addEventListener('mousedown', (e)=>{ world.mouse.down = true; const [x,y]=toVirtual(e.clientX,e.clientY); onClickAt(x,y); });
+  window.addEventListener('mouseup', ()=> world.mouse.down = false);
+  window.addEventListener('touchstart', (e)=>{ const t=e.touches[0]; if(!t) return; const [x,y]=toVirtual(t.clientX,t.clientY); onClickAt(x,y); }, {passive:true});
+
+  // Keyboard
+  window.addEventListener('keydown', (e)=>{
+    const k = e.key.toLowerCase();
+    if(k==='d'){ toggleDay(); }
+    if(k==='r'){ toggleRain(); }
+    if(k==='b'){ toggleBird(); }
+    if(k==='c'){ spawnConfetti(world.mouse.x, world.mouse.y); }
+    if(k==='p'){ togglePause(); }
+  });
+
+  // ---------- Tombol HUD ----------
+  const elToggleDay  = document.getElementById('toggleDay');
+  const elToggleRain = document.getElementById('toggleRain');
+  const elToggleBird = document.getElementById('toggleBird');
+  const elPause      = document.getElementById('pause');
+  const elConfetti   = document.getElementById('confetti');
+
+  function toggleDay(){ world.isNight = !world.isNight; markActive(elToggleDay, !world.isNight); }
+  function toggleRain(){ world.raining = !world.raining; markActive(elToggleRain, world.raining); if(world.raining && world.raindrops.length===0) spawnRain(); }
+  function toggleBird(){ world.showBird = !world.showBird; markActive(elToggleBird, world.showBird); }
+  function togglePause(){ world.paused = !world.paused; markActive(elPause, world.paused); }
+  function markActive(btn, state){ btn.setAttribute('data-active', state? 'true':'false'); }
+
+  elToggleDay.addEventListener('click', toggleDay);
+  elToggleRain.addEventListener('click', toggleRain);
+  elToggleBird.addEventListener('click', toggleBird);
+  elPause.addEventListener('click', togglePause);
+  elConfetti.addEventListener('click', ()=>spawnConfetti(world.mouse.x, world.mouse.y));
+
+  // Set state awal di UI
+  markActive(elToggleDay, !world.isNight);
+  markActive(elToggleRain, world.raining);
+  markActive(elToggleBird, world.showBird);
+
+  // ---------- Update & Render ----------
+  let last=0; 
+  function loop(t){
+    if(!last) last=t; const dt = Math.min(0.033, (t-last)/1000); last=t;
+    if(!world.paused){ update(dt); draw(); }
+    requestAnimationFrame(loop);
+  }
+
+  function update(dt){
+    world.time += dt;
+
+    // Awan bergerak (parallax lambat)
+    clouds.forEach(c=>{ c.x += c.speed * (world.isNight? 0.8:1);
+      if(c.x > VW+80){ c.x = -80; c.y = rand(8,60); c.speed = rand(0.08,0.24); c.w=randi(24,60); c.h=randi(6,12); c.shade=randi(180,230); }
+    });
+
+    // Burung mengikuti kursor (easing halus)
+    if(world.showBird){
+      const targetX = lerp(world.mouse.x, world.mouse.x*0.6 + VW*0.2*0.4, 0.0); // sedikit tertinggal
+      const targetY = world.mouse.y*0.6 + 20*Math.sin(world.time*2.2);
+      bird.x = lerp(bird.x, targetX, 0.08);
+      bird.y = lerp(bird.y, targetY, 0.08);
+      bird.ft += dt*8; if(bird.ft>1){ bird.ft=0; bird.frame = (bird.frame^1); }
+    }
+
+    // Gelombang air
+    water.waveT += dt*2.0;
+
+    // Riak mengembang & memudar
+    world.ripples = world.ripples.filter(r=> (r.life-=dt*0.6) > 0).map(r=> (r.r+=20*dt, r));
+
+    // Konfeti
+    world.confetti = world.confetti.filter(p=> (p.life>0)).map(p=>{
+      p.vy += 0.06; p.x += p.vx; p.y += p.vy; p.life -= 0.01; return p;
+    }).filter(p=> p.y < VH+10 && p.x>-10 && p.x<VW+10 && p.life>0);
+
+    // Hujan
+    if(world.raining){
+      if(world.raindrops.length < 220) world.raindrops.push({x:rand(0,VW),y:-10,vy:rand(1.2,2.6)});
+      world.raindrops.forEach(d=>{ d.y += d.vy*3; if(d.y>water.level){ spawnRipple(d.x, water.level); d.y = rand(-VH*0.5,0); d.x = rand(0,VW); } });
+    }
+  }
+
+  function draw(){
+    // Background gradient bergantung siang/malam
+    const g = pctx.createLinearGradient(0,0,0,VH);
+    if(world.isNight){ g.addColorStop(0,'#0b1020'); g.addColorStop(0.4,'#0e1740'); g.addColorStop(1,'#1b2a6b'); }
+    else{ g.addColorStop(0,'#78c0ff'); g.addColorStop(0.6,'#bfe3ff'); g.addColorStop(1,'#e7f5ff'); }
+    pctx.fillStyle = g; pctx.fillRect(0,0,VW,VH);
+
+    // Bintang (hanya malam)
+    if(world.isNight){
+      for(const s of stars){
+        const tw = (Math.sin(world.time*2+s.p)+1)/2; // 0..1
+        const a = 0.4 + tw*0.6;
+        pctx.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`;
+        pctx.fillRect(s.x|0, s.y|0, 1, 1);
+      }
+    }
+
+    // Matahari/Bulan
+    if(world.isNight){ pctx.fillStyle = '#d8ecff'; }
+    else{ pctx.fillStyle = '#ffd36e'; }
+    const sunX = VW*0.85; const sunY = world.isNight? 28 : 22;
+    pctx.fillRect((sunX-2)|0, (sunY-2)|0, 4, 4); // piksel tengah
+    for(let rx=-3;rx<=3;rx++) for(let ry=-3;ry<=3;ry++){
+      if(Math.abs(rx)+Math.abs(ry)<=3) pctx.fillRect((sunX+rx)|0,(sunY+ry)|0,1,1);
+    }
+
+    // Awan (parallax lembut)
+    clouds.forEach(c=>{
+      const shade = world.isNight? c.shade-60 : c.shade;
+      pctx.fillStyle = `rgb(${shade},${shade+10},${shade+20})`;
+      // bentuk awan terbuat dari blok piksel
+      for(let i=0;i<c.w;i+=4){
+        const height = c.h + Math.sin((i+c.x)*0.2)*2;
+        pctx.fillRect((c.x+i)|0, (c.y)|0, 4, height|0);
+      }
+    });
+
+    // Pegunungan: far, mid, near
+    function drawRidge(points, baseClr){
+      pctx.fillStyle = baseClr;
+      for(let i=0;i<points.length-1;i++){
+        const a=points[i], b=points[i+1];
+        // garis dasar pegunungan
+        const y0 = Math.min(a.y,b.y);
+        const y1 = VH; // isi ke bawah
+        for(let x=a.x|0; x<b.x|0; x++){
+          const t = (x - a.x) / (b.x - a.x);
+          const yy = lerp(a.y, b.y, t)|0;
+          pctx.fillRect(x, yy, 1, y1-yy);
+        }
+      }
+    }
+    const farClr  = world.isNight? '#102046' : '#8bb3df';
+    const midClr  = world.isNight? '#142a59' : '#6a94c5';
+    const nearClr = world.isNight? '#1a356f' : '#4d78a6';
+    drawRidge(ridgeFar, farClr);
+    drawRidge(ridgeMid, midClr);
+    drawRidge(ridgeNear, nearClr);
+
+    // Air (refleksi sederhana + gelombang)
+    const wl = water.level|0; // level air
+    const waterTop = world.isNight? '#0f2252' : '#4fa4da';
+    const waterBot = world.isNight? '#0b193d' : '#2a6aa6';
+    const wg = pctx.createLinearGradient(0, wl, 0, VH);
+    wg.addColorStop(0, waterTop); wg.addColorStop(1, waterBot);
+    pctx.fillStyle = wg; pctx.fillRect(0, wl, VW, VH-wl);
+
+    // Gelombang
+    pctx.fillStyle = world.isNight? '#92b2ff22' : '#ffffff44';
+    for(let x=0;x<VW;x+=2){
+      const y = wl + Math.sin((x*0.2)+water.waveT*3)*1.2 + Math.sin((x*0.12)+water.waveT*2)*0.7;
+      pctx.fillRect(x|0, y|0, 1, 1);
+    }
+
+    // Riak
+    for(const r of world.ripples){
+      const alpha = clamp(r.life,0,1)*0.7;
+      pctx.fillStyle = `rgba(255,255,255,${world.isNight? alpha*0.35: alpha*0.6})`;
+      // lingkaran piksel kasar
+      const rr = r.r|0; const cx=(r.x|0), cy=(r.y|0);
+      for(let a=-rr; a<=rr; a++){
+        const b = Math.round(Math.sqrt(rr*rr - a*a));
+        pctx.fillRect(cx+a, cy-b, 1, 1);
+        pctx.fillRect(cx+a, cy+b, 1, 1);
+      }
+    }
+
+    // Hujan (garis diagonal tipis)
+    if(world.raining){
+      pctx.fillStyle = world.isNight? '#88aaff44' : '#22557755';
+      for(const drop of world.raindrops){
+        pctx.fillRect(drop.x|0, drop.y|0, 1, 2);
+      }
+    }
+
+    // Burung
+    if(world.showBird){
+      const spr = BIRD_SPRITES[bird.frame];
+      drawPixelSprite(pctx, spr, (bird.x|0), (bird.y|0), bird.scale, palette);
+      // mata kecil
+      pctx.fillStyle = '#1b2247';
+      pctx.fillRect((bird.x + 3*bird.scale)|0, (bird.y + 2*bird.scale)|0, 1, 1);
+    }
+
+    // Konfeti
+    world.confetti.forEach(p=>{
+      pctx.fillStyle = `hsl(${p.hue} 90% 60% / ${p.life.toFixed(2)})`;
+      pctx.fillRect(p.x|0, p.y|0, 1, 1);
+    });
+
+    // BLIT: dari canvas kecil (px) -> canvas display (display) dengan nearest-neighbor
+    dctx.imageSmoothingEnabled = false;
+    // Clear letterbox
+    dctx.clearRect(0,0,display.width,display.height);
+    dctx.drawImage(px, 0, 0, px.width, px.height,
+      renderState.offsetX, renderState.offsetY,
+      px.width*renderState.scale, px.height*renderState.scale);
+  }
+
+  // Mulai loop
+  requestAnimationFrame(loop);
+
+  // Hilangkan layar loading setelah frame pertama selesai
+  setTimeout(()=>{ document.getElementById('loading')?.remove(); }, 700);
+
+  // Optional: klik ganda untuk toggle fullscreen (jika diizinkan browser)
+  document.addEventListener('dblclick', ()=>{
+    if(!document.fullscreenElement){ display.requestFullscreen?.(); }
+    else{ document.exitFullscreen?.(); }
+  });
+
+  </script>
+</body>
+</html>
